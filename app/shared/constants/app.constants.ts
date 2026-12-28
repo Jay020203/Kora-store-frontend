@@ -1,0 +1,51 @@
+// #region Application Constants
+export const APP_CONSTANTS = {
+  ApiTimeoutMs: 15_000,
+  DefaultStaleTimeMs: 30_000,
+  DefaultGcTimeMs: 5 * 60_000,
+  CategoriesStaleTimeMs: 5 * 60_000,
+  ProductsStaleTimeMs: 60_000,
+  ProductDetailStaleTimeMs: 30_000,
+  AddressesStaleTimeMs: 60_000,
+  WishlistStaleTimeMs: 30_000,
+  OrdersStaleTimeMs: 15_000,
+  MaxQueryRetries: 2,
+  SearchDebounceMs: 350,
+  ToastDurationMs: 3_200,
+  ToastErrorDurationMs: 5_000,
+  MaxVisibleToasts: 3,
+  DefaultCatalogPageSize: 12,
+  RelatedProductsLimit: 5,
+  RelatedProductsDisplayCount: 4,
+  DefaultOrdersPageSize: 10,
+  DefaultFirstPage: 1,
+  FreeShippingThresholdInr: 1_500,
+  DefaultQuoteExpirySeconds: 600,
+  QuoteWarningThresholdSeconds: 120,
+  LowStockThreshold: 5,
+  MaxCartItemQuantity: 99,
+  MinCartItemQuantity: 1,
+  MinorCurrencyFactor: 100,
+  DemoAccountEmail: "demo@example.com",
+  DemoAccountPassword: "DemoPass123!",
+} as const;
+// #endregion
+
+// #region Validation Constants
+export const VALIDATION_CONSTANTS = {
+  NameMinLength: 2,
+  NameMaxLength: 80,
+  PasswordMinLength: 8,
+  PasswordMaxLength: 128,
+  LabelMaxLength: 40,
+  AddressLineMinLength: 3,
+  AddressLineMaxLength: 160,
+  RegionMaxLength: 80,
+  CouponMinLength: 3,
+  CouponMaxLength: 32,
+  SearchMaxLength: 100,
+  PhoneRegex: /^[0-9+\-\s]{7,15}$/,
+  PostalCodeRegex: /^[0-9]{4,10}$/,
+  CouponCodeRegex: /^[A-Z0-9_-]+$/,
+} as const;
+// #endregion
