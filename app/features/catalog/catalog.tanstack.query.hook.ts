@@ -16,10 +16,14 @@ export function useCategories() {
   });
 }
 
-export function useProducts(params: ProductQueryParams) {
+export function useProducts(
+  params: ProductQueryParams,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: queryKeys.products.list(params),
     queryFn: () => catalogApiService.getProducts(params),
+    enabled,
     placeholderData: keepPreviousData,
     staleTime: APP_CONSTANTS.ProductsStaleTimeMs,
   });

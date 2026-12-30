@@ -11,6 +11,7 @@ export {
   useRemoveCoupon,
   useUpdateCartQuantity,
 } from "./cart.tanstack.query.hook";
+export { useAddToCartAction } from "./useAddToCartAction";
 
 export type {
   AppliedCoupon,

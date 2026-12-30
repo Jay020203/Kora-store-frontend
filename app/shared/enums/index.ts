@@ -23,12 +23,6 @@ export enum AccountTabEnum {
   ADDRESSES = "addresses",
 }
 
-export enum ToastVariantEnum {
-  SUCCESS = "success",
-  ERROR = "error",
-  INFO = "info",
-}
-
 export enum BooleanFilterEnum {
   TRUE = "true",
   FALSE = "false",

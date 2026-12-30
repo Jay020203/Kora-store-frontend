@@ -4,7 +4,8 @@ import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useNavigate } from "react-router";
 
-import { authFunctionService } from "./auth.function.service";
+import { getErrorMessage } from "~/shared/api";
+
 import { registerSchema } from "./auth.schema";
 import { useAuth } from "./AuthContext";
 import type { RegisterFormValues } from "./auth.types";
@@ -45,12 +46,7 @@ export function useRegisterForm({ redirectTo }: RegisterFormProps) {
         });
         navigate(redirectTo, { replace: true });
       } catch (error) {
-        setServerError(
-          authFunctionService.getAuthErrorMessage(
-            error,
-            "Could not create account.",
-          ),
-        );
+        setServerError(getErrorMessage(error, "Could not create account."));
       }
     },
     [register, navigate, redirectTo],

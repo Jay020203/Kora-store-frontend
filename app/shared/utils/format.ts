@@ -17,34 +17,37 @@ export function formatINR(amount: number): string {
     : inrFormatter.format(amount);
 }
 
-export function formatMinorINR(minor: number): string {
-  return formatINR(minor / 100);
+const dateFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const dateTimeFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function formatTimestamp(
+  value: string | null | undefined,
+  formatter: Intl.DateTimeFormat,
+): string {
+  if (!value) return "—";
+  // SQL-style timestamps ("2026-01-31 10:00:00") are UTC but carry no zone marker.
+  const isoValue = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
+  const date = new Date(isoValue);
+  return Number.isNaN(date.getTime()) ? value : formatter.format(date);
 }
 
 export function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const normalized = value.includes("T") ? value : value.replace(" ", "T") + "Z";
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+  return formatTimestamp(value, dateFormatter);
 }
 
 export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const normalized = value.includes("T") ? value : value.replace(" ", "T") + "Z";
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return formatTimestamp(value, dateTimeFormatter);
 }
 
 export function formatCountdown(totalSeconds: number): string {

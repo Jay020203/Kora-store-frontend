@@ -32,13 +32,8 @@ export interface OrderQueryParams {
  * Guarantees consistent invalidation and avoids typo-based stale cache bugs.
  */
 export const queryKeys = {
-  auth: {
-    all: ["auth"] as const,
-    me: () => [...queryKeys.auth.all, "me"] as const,
-  },
   categories: {
     all: ["categories"] as const,
-    detail: (id: number) => [...queryKeys.categories.all, id] as const,
   },
   products: {
     all: ["products"] as const,
@@ -57,7 +52,6 @@ export const queryKeys = {
   addresses: {
     all: ["addresses"] as const,
     list: () => [...queryKeys.addresses.all, "list"] as const,
-    detail: (id: number) => [...queryKeys.addresses.all, "detail", id] as const,
   },
   orders: {
     all: ["orders"] as const,

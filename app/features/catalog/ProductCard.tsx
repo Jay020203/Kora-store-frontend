@@ -1,13 +1,11 @@
 // #region Imports
-import { memo, useCallback } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { memo } from "react";
+import { Link } from "react-router";
 import { ShoppingBag } from "lucide-react";
 
-import { useAuth } from "~/features/auth";
-import { useAddToCart } from "~/features/cart";
+import { useAddToCartAction } from "~/features/cart";
 import { WishlistButton } from "~/features/wishlist/WishlistButton";
 import { RatingStars } from "~/shared/components/RatingStars";
-import { useToast } from "~/shared/components/ToastProvider";
 import { resolveAssetUrl } from "~/shared/config/env";
 import { formatINR } from "~/shared/utils/format";
 
@@ -17,34 +15,10 @@ import type { Product } from "./catalog.types";
 
 // #region Component
 export const ProductCard = memo(function ProductCard({ product }: { product: Product }) {
-  const { isAuthenticated } = useAuth();
-  const addToCart = useAddToCart();
-  const toast = useToast();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const { addToCart, isAdding } = useAddToCartAction(product.id);
 
   const outOfStock = catalogFunctionService.isOutOfStock(product);
   const lowStock = catalogFunctionService.isLowStock(product);
-
-  const handleAddToCart = useCallback(() => {
-    if (!isAuthenticated) {
-      const target = `${location.pathname}${location.search}`;
-      navigate(`/login?redirect=${encodeURIComponent(target)}`);
-      return;
-    }
-    addToCart.mutate(
-      { productId: product.id, quantity: 1 },
-      { onSuccess: () => toast.success("Added to cart") },
-    );
-  }, [
-    isAuthenticated,
-    location.pathname,
-    location.search,
-    navigate,
-    addToCart,
-    product.id,
-    toast,
-  ]);
 
   return (
     <article className="product-card">
@@ -85,8 +59,8 @@ export const ProductCard = memo(function ProductCard({ product }: { product: Pro
           <button
             type="button"
             className="btn btn--primary btn--sm"
-            onClick={handleAddToCart}
-            disabled={outOfStock || addToCart.isPending}
+            onClick={() => addToCart(1)}
+            disabled={outOfStock || isAdding}
           >
             <ShoppingBag size={14} aria-hidden="true" />
             {outOfStock ? "Sold out" : "Add"}

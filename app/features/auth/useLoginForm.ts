@@ -4,6 +4,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useNavigate } from "react-router";
 
+import { getErrorMessage } from "~/shared/api";
 import { APP_CONSTANTS } from "~/shared/constants/app.constants";
 
 import { authFunctionService } from "./auth.function.service";
@@ -49,9 +50,7 @@ export function useLoginForm({ redirectTo }: LoginFormProps) {
         });
         navigate(redirectTo, { replace: true });
       } catch (error) {
-        setServerError(
-          authFunctionService.getAuthErrorMessage(error, "Unable to sign in."),
-        );
+        setServerError(getErrorMessage(error, "Unable to sign in."));
       }
     },
     [login, navigate, redirectTo],

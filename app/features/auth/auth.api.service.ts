@@ -38,8 +38,8 @@ export const authApiService = {
   },
 
   async logout(): Promise<void> {
-    const config: Partial<RetriableRequestConfig> = { _skipAuthRefresh: true };
-    await apiClient.post(AUTH_ENDPOINTS.Logout, undefined, config);
+    // Refresh stays enabled: an expired access token must not prevent server-side logout.
+    await apiClient.post(AUTH_ENDPOINTS.Logout);
   },
 
   async getCurrentUser(): Promise<User> {

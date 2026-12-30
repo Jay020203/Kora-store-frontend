@@ -26,11 +26,10 @@ Clone and run the provided backend repository (`https://github.com/rao-harsh/eco
 ### 2. Configure & Run the Frontend
 
 ```bash
-cd my-react-router-app
 npm install
 ```
 
-Verify `.env` (already included, template in `.env.example`):
+Copy `.env.example` to `.env` and adjust it if your API runs elsewhere:
 
 ```env
 VITE_API_BASE_URL=http://localhost:4000/api/v1
@@ -52,6 +51,13 @@ Open the printed local URL (typically `http://localhost:5173`).
 | `npm run typecheck` | Generate React Router route types and run `tsc` |
 | `npm run build` | Create production build in `./build` |
 | `npm run start` | Serve built assets |
+
+To build the Docker image, pass the API address the browser should use (it is fixed at build time):
+
+```bash
+docker build --build-arg VITE_API_BASE_URL=https://api.example.com/api/v1 -t kora-store .
+docker run -p 3000:3000 kora-store
+```
 
 ### Demo Credentials & Coupons
 
@@ -90,9 +96,9 @@ app/
 │   ├── config/env.ts             # Typed env vars + resolveAssetUrl()
 │   ├── types/api.ts              # Shared envelope, pagination, and Totals types
 │   ├── utils/format.ts           # INR currency, dates, countdown timer, idempotency keys
-│   ├── utils/validation.ts       # Email, phone, postal code validators
-│   ├── hooks/useDebounce.ts
-│   └── components/               # AppShell, ProtectedRoute, ToastProvider, ConfirmDialog, StateViews
+│   ├── schemas/common.schema.ts  # Email, phone, postal code validators
+│   ├── hooks/                    # useDebounce, useDialogBehavior, useSecondsUntil
+│   └── components/               # AppShell, ProtectedRoute, Modal, QuantityStepper, TotalsSummary, StateViews
 ├── features/
 │   ├── auth/                     # AuthContext, login/register/logout/me API & types
 │   ├── catalog/                  # Categories, Products list/detail API, hooks, ProductCard, Pagination
@@ -121,8 +127,8 @@ app/
 ### 1. Axios Interceptor with Single-Flight Token Refresh (`app/shared/api/axiosClient.ts`)
 - **CORS Compatibility**: Only sends headers permitted by the backend (`Content-Type`, `Authorization`, `Idempotency-Key`). Avoids unwhitelisted custom headers like `X-Request-Id` that trigger CORS preflight rejection.
 - **Problem**: The backend rotates refresh tokens on `POST /auth/refresh` — reusing an old refresh token fails. If 3 parallel queries (e.g., `/users/me`, `/cart`, `/wishlist`) hit `401` simultaneously, naively refreshing on each one causes race conditions and accidental logout.
-- **Solution**: A single `isRefreshing` lock and `pendingQueue` ensure only **one** refresh request runs through a **separate bare `refreshClient`** (no interceptors → zero risk of infinite recursion). Queued requests automatically replay once the new token pair is saved.
-- **Normalization**: Every Axios/network/timeout/HTTP error is converted into a strongly typed `ApiError` carrying `status`, `code`, `message`, `details`, and helper flags (`isConflict`, `isRateLimited`, `isClientError`).
+- **Solution**: Concurrent 401s in a tab share one in-flight refresh promise, and a Web Lock stops several tabs from rotating the same token. The refresh runs through a **separate bare `refreshClient`** (no interceptors, so it cannot recurse), and waiting requests replay with the new token. The session is cleared only when the server rejects the refresh, not on a timeout or outage.
+- **Normalization**: Every Axios/network/timeout/HTTP error is converted into a strongly typed `ApiError` carrying `status`, `code`, `message`, `details`, and helper flags (`isTransient`, `isClientError`).
 - **Decoupling**: `setUnauthorizedHandler()` lets `AuthContext` react to unrecoverable session expiry without importing React context inside the HTTP client.
 
 ### 2. TanStack Query for Server State
@@ -139,8 +145,8 @@ app/
 ### 5. Checkout Resilience & Idempotency
 - Checkout strictly follows the two-step server quote workflow (`POST /checkout/quote` → `POST /orders`).
 - Displays a live **10-minute quote countdown** (`expiresIn`).
-- Sends an `Idempotency-Key` header (`crypto.randomUUID()`) per quote attempt to guard against duplicate orders from double-clicks or network retries.
-- On `409 Conflict` (stale quote, price change, or insufficient stock), clears the stale quote, refetches the cart, and surfaces a clear recovery message.
+- Sends an `Idempotency-Key` header (`crypto.randomUUID()`) per quote. If the outcome of an order is unknown (timeout, network or server error), the quote and key are kept so that retrying cannot create a second order.
+- When the server rejects the order, e.g. `409 Conflict` (stale quote, price change, or insufficient stock), clears the stale quote, refetches the cart, and surfaces a clear recovery message.
 
 ### 6. Semantic HTML5 & Pure Responsive CSS3
 - Uses semantic landmarks (`<header>`, `<nav>`, `<main>`, `<aside>`, `<article>`, `<section>`, `<footer>`), accessible `aria-*` attributes, live regions (`aria-live="polite"`) for toasts, keyboard `Escape` dismissal for modals, and `prefers-reduced-motion`.

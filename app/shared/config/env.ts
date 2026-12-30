@@ -7,7 +7,6 @@ const rawBaseUrl =
 export const env = {
   apiBaseUrl: rawBaseUrl.replace(/\/+$/, ""),
   apiOrigin: new URL(rawBaseUrl).origin,
-  isDev: import.meta.env.DEV,
 } as const;
 
 /**

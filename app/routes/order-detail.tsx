@@ -7,13 +7,15 @@ import { OrderStatusEnum } from "~/shared/enums";
 import { ConfirmDialog } from "~/shared/components/ConfirmDialog";
 import { ProtectedRoute } from "~/shared/components/ProtectedRoute";
 import { ErrorState, PageLoader } from "~/shared/components/StateViews";
-import { resolveAssetUrl } from "~/shared/config/env";
-import { formatDateTime, formatINR } from "~/shared/utils/format";
+import { TotalsSummary } from "~/shared/components/TotalsSummary";
+import { formatDateTime } from "~/shared/utils/format";
+import { accountFunctionService } from "~/features/account";
 import {
   ordersFunctionService,
   useCancelOrder,
   useOrder,
 } from "~/features/orders";
+import { OrderItemRow } from "~/features/orders/OrderItemRow";
 import { OrderStatusBadge } from "~/features/orders/OrderStatusBadge";
 
 import type { Route } from "./+types/order-detail";
@@ -111,27 +113,7 @@ function OrderDetailContent() {
             </h2>
 
             {order.items.map((item) => (
-              <div key={item.productId} className="order-item-row">
-                <Link to={`/products/${item.productId}`}>
-                  <img
-                    src={resolveAssetUrl(item.imageUrl)}
-                    alt={item.title}
-                    className="order-thumb order-thumb--lg"
-                  />
-                </Link>
-                <div>
-                  <Link
-                    to={`/products/${item.productId}`}
-                    className="order-item-row__title"
-                  >
-                    {item.title}
-                  </Link>
-                  <div className="muted-text text-xs">
-                    Qty {item.quantity} × {formatINR(item.unitPrice)}
-                  </div>
-                </div>
-                <strong className="tabular-nums">{formatINR(item.lineTotal)}</strong>
-              </div>
+              <OrderItemRow key={item.productId} item={item} linkToProduct />
             ))}
           </section>
 
@@ -147,8 +129,7 @@ function OrderDetailContent() {
               <span className="badge badge--neutral">{order.address.label}</span>
             </div>
             <p className="muted-text text-xs">
-              {order.address.line1}
-              {order.address.line2 ? `, ${order.address.line2}` : ""}
+              {accountFunctionService.formatStreet(order.address)}
               <br />
               {order.address.city}, {order.address.state} {order.address.postalCode},{" "}
               {order.address.country}
@@ -164,36 +145,14 @@ function OrderDetailContent() {
               Payment summary
             </h2>
 
-            <dl className="summary-list">
+            <TotalsSummary totals={order.totals} totalLabel="Order total">
               <div className="summary-row">
                 <dt>Payment method</dt>
                 <dd className="summary-row__value-strong">
                   {ordersFunctionService.getPaymentMethodLabel(order.paymentMethod)}
                 </dd>
               </div>
-              <div className="summary-row">
-                <dt>Subtotal</dt>
-                <dd>{formatINR(order.totals.subtotal)}</dd>
-              </div>
-              {order.totals.discount > 0 && (
-                <div className="summary-row summary-row--discount">
-                  <dt>Discount</dt>
-                  <dd>−{formatINR(order.totals.discount)}</dd>
-                </div>
-              )}
-              <div className="summary-row">
-                <dt>Shipping</dt>
-                <dd>
-                  {order.totals.shipping === 0
-                    ? "Free"
-                    : formatINR(order.totals.shipping)}
-                </dd>
-              </div>
-              <div className="summary-row summary-row--total">
-                <dt>Total paid</dt>
-                <dd>{formatINR(order.totals.total)}</dd>
-              </div>
-            </dl>
+            </TotalsSummary>
           </section>
         </aside>
       </div>

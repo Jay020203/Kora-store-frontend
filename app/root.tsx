@@ -90,25 +90,14 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
 
   return (
     <main className="container main-content">
-      <section className="card state-view" style={{ marginTop: "2rem" }}>
+      <section className="card state-view">
         <h1 className="state-view__title">{title}</h1>
         <p className="state-view__text">{details}</p>
         <Link to="/" className="btn btn--primary">
           Back to store
         </Link>
         {stack && (
-          <pre
-            style={{
-              textAlign: "left",
-              width: "100%",
-              overflow: "auto",
-              padding: "1rem",
-              background: "var(--color-surface-subtle)",
-              borderRadius: "var(--radius-sm)",
-              fontSize: "0.75rem",
-              marginTop: "1rem",
-            }}
-          >
+          <pre className="error-stack">
             <code>{stack}</code>
           </pre>
         )}

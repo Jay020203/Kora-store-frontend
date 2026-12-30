@@ -1,5 +1,5 @@
 // #region Imports
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 
@@ -14,8 +14,7 @@ import type { Address, AddressFormValues, AddressInput } from "./account.types";
 // #endregion
 
 // #region Types
-export interface AddressFormModalProps {
-  open: boolean;
+export interface AddressFormProps {
   initial?: Address | null;
   defaultRecipient?: string;
   defaultPhone?: string;
@@ -23,65 +22,55 @@ export interface AddressFormModalProps {
   onSubmit: (input: AddressInput) => Promise<void>;
   onClose: () => void;
 }
+
+export interface AddressFormModalProps extends AddressFormProps {
+  open: boolean;
+}
 // #endregion
 
-// #region Hook
-export function useAddressForm({
-  open,
+// #region Helpers
+function getInitialValues({
   initial,
   defaultRecipient = "",
   defaultPhone = "",
-  isSaving,
-  onSubmit,
-  onClose,
-}: AddressFormModalProps) {
+}: AddressFormProps): AddressFormValues {
+  if (!initial) {
+    return {
+      ...DEFAULT_ADDRESS_FORM_VALUES,
+      recipient: defaultRecipient,
+      phone: defaultPhone,
+    };
+  }
+  return {
+    label: initial.label,
+    recipient: initial.recipient,
+    phone: initial.phone,
+    line1: initial.line1,
+    line2: initial.line2 ?? "",
+    city: initial.city,
+    state: initial.state,
+    postalCode: initial.postalCode,
+    country: initial.country,
+  };
+}
+// #endregion
+
+// #region Hook
+export function useAddressForm(props: AddressFormProps) {
+  const { isSaving, onSubmit, onClose } = props;
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
     control,
     handleSubmit,
-    reset,
     formState: { isSubmitting },
   } = useForm<AddressFormValues>({
     resolver: yupResolver(addressSchema),
-    defaultValues: DEFAULT_ADDRESS_FORM_VALUES,
+    defaultValues: getInitialValues(props),
     mode: "onTouched",
   });
 
-  const watchedLabel = useWatch({ control, name: "label", defaultValue: "" });
-
-  useEffect(() => {
-    if (!open) return;
-    setSubmitError(null);
-    if (initial) {
-      reset({
-        label: initial.label,
-        recipient: initial.recipient,
-        phone: initial.phone,
-        line1: initial.line1,
-        line2: initial.line2 ?? "",
-        city: initial.city,
-        state: initial.state,
-        postalCode: initial.postalCode,
-        country: initial.country,
-      });
-    } else {
-      reset({
-        ...DEFAULT_ADDRESS_FORM_VALUES,
-        recipient: defaultRecipient,
-        phone: defaultPhone,
-      });
-    }
-  }, [open, initial, defaultRecipient, defaultPhone, reset]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isSaving) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, isSaving, onClose]);
+  const watchedLabel = useWatch({ control, name: "label" });
 
   const handleFormSubmit = useCallback(
     async (values: AddressFormValues) => {

@@ -1,9 +1,8 @@
 // #region Imports
-import { memo, useCallback } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { memo } from "react";
 import { Heart } from "lucide-react";
 
-import { useAuth } from "~/features/auth";
+import { useAuth, useLoginRedirect } from "~/features/auth";
 import type { Product } from "~/features/catalog/catalog.types";
 
 import { wishlistFunctionService } from "./wishlist.function.service";
@@ -25,28 +24,18 @@ export const WishlistButton = memo(function WishlistButton({
   const { isAuthenticated } = useAuth();
   const wishlistIds = useWishlistIds();
   const toggleMutation = useToggleWishlist();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const redirectToLogin = useLoginRedirect();
 
   const saved =
     isAuthenticated && wishlistFunctionService.isSaved(wishlistIds, product.id);
 
-  const handleClick = useCallback(() => {
-    if (!isAuthenticated) {
-      const target = `${location.pathname}${location.search}`;
-      navigate(`/login?redirect=${encodeURIComponent(target)}`);
-      return;
+  function handleClick() {
+    if (isAuthenticated) {
+      toggleMutation.mutate({ product, saved });
+    } else {
+      redirectToLogin();
     }
-    toggleMutation.mutate({ product, saved });
-  }, [
-    isAuthenticated,
-    location.pathname,
-    location.search,
-    navigate,
-    toggleMutation,
-    product,
-    saved,
-  ]);
+  }
 
   if (variant === "button") {
     return (

@@ -1,5 +1,5 @@
 // #region Imports
-import type { AddressFormValues, AddressInput } from "./account.types";
+import type { Address, AddressFormValues, AddressInput } from "./account.types";
 // #endregion
 
 // #region Account Constants
@@ -18,6 +18,10 @@ export const DEFAULT_ADDRESS_FORM_VALUES: AddressFormValues = {
 
 // #region Account Function Service
 export const accountFunctionService = {
+  formatStreet({ line1, line2 }: Pick<Address, "line1" | "line2">): string {
+    return line2 ? `${line1}, ${line2}` : line1;
+  },
+
   normalizeAddressInput(values: AddressFormValues): AddressInput {
     return {
       label: values.label.trim(),

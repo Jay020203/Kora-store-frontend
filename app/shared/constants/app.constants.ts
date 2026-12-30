@@ -25,7 +25,6 @@ export const APP_CONSTANTS = {
   LowStockThreshold: 5,
   MaxCartItemQuantity: 99,
   MinCartItemQuantity: 1,
-  MinorCurrencyFactor: 100,
   DemoAccountEmail: "demo@example.com",
   DemoAccountPassword: "DemoPass123!",
 } as const;

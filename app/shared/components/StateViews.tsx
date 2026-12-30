@@ -29,7 +29,7 @@ export function EmptyState({
       </div>
       <h2 className="state-view__title">{title}</h2>
       <p className="state-view__text">{description}</p>
-      {action && <div style={{ marginTop: "0.5rem" }}>{action}</div>}
+      {action && <div className="state-view__action">{action}</div>}
     </section>
   );
 }
@@ -46,8 +46,7 @@ export function ErrorState({
   return (
     <section className="card state-view" role="alert">
       <div
-        className="state-view__icon"
-        style={{ background: "var(--color-danger-soft)", color: "var(--color-danger)" }}
+        className="state-view__icon state-view__icon--danger"
         aria-hidden="true"
       >
         <AlertTriangle size={26} />

@@ -1,207 +1,141 @@
 import axios, {
   type AxiosError,
   type AxiosInstance,
+  type CreateAxiosDefaults,
   type InternalAxiosRequestConfig,
 } from "axios";
+
 import { env } from "~/shared/config/env";
+import { APP_CONSTANTS } from "~/shared/constants/app.constants";
 import type { ApiSuccess } from "~/shared/types/api";
+
 import { ApiError, normalizeApiError } from "./apiError";
-import { tokenStorage } from "./tokenStorage";
+import { tokenStorage, type StoredTokens } from "./tokenStorage";
 
-/**
- * Extended request config supporting custom interceptor control flags.
- */
 export interface RetriableRequestConfig extends InternalAxiosRequestConfig {
-  /** Prevents infinite retry loops on 401 responses. */
+  /** Set once a request has been replayed, so a second 401 is final. */
   _retry?: boolean;
-  /** Opts a request out of automatic JWT refresh handling (e.g. login/register). */
+  /** Opts a request out of token refresh (e.g. login, where 401 means bad credentials). */
   _skipAuthRefresh?: boolean;
-}
-
-interface RefreshResponse {
-  accessToken: string;
-  refreshToken: string;
-  tokenType: string;
-  expiresIn: number;
-  refreshExpiresIn: number;
 }
 
 type UnauthorizedHandler = () => void;
 
-const AUTH_ENDPOINTS = ["/auth/login", "/auth/register", "/auth/refresh"];
+const REFRESH_LOCK_NAME = "kora-token-refresh";
+
+const CLIENT_DEFAULTS: CreateAxiosDefaults = {
+  baseURL: env.apiBaseUrl,
+  timeout: APP_CONSTANTS.ApiTimeoutMs,
+  // The backend CORS allowlist only permits Content-Type, Authorization and Idempotency-Key.
+  headers: {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  },
+};
+
+export const apiClient: AxiosInstance = axios.create(CLIENT_DEFAULTS);
+
+/** Has no interceptors, so a 401 from /auth/refresh cannot trigger another refresh. */
+const refreshClient: AxiosInstance = axios.create(CLIENT_DEFAULTS);
 
 let unauthorizedHandler: UnauthorizedHandler | null = null;
-let isRefreshing = false;
+let refreshInFlight: Promise<string> | null = null;
 
-interface PendingQueueItem {
-  resolve: (token: string) => void;
-  reject: (error: ApiError) => void;
-}
-
-let pendingQueue: PendingQueueItem[] = [];
-
-/**
- * Registers a callback invoked when the session can no longer be refreshed.
- * Keeps React AuthContext decoupled from the low-level Axios transport layer.
- */
+/** Registers a callback for when the session has ended and cannot be refreshed. */
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   unauthorizedHandler = handler;
 }
 
-function isAuthEndpoint(url?: string): boolean {
-  if (!url) return false;
-  return AUTH_ENDPOINTS.some((endpoint) => url.includes(endpoint));
-}
-
-function drainQueue(error: ApiError | null, token: string | null): void {
-  const queue = pendingQueue;
-  pendingQueue = [];
-
-  for (const item of queue) {
-    if (error || !token) {
-      item.reject(
-        error ??
-          new ApiError({
-            status: 401,
-            code: "SESSION_EXPIRED",
-            message: "Your session has expired. Please sign in again.",
-          }),
-      );
-    } else {
-      item.resolve(token);
-    }
-  }
-}
-
-/**
- * Bare Axios instance used exclusively for token refresh calls.
- * Using a separate instance guarantees a 401 on /auth/refresh never recurses
- * back into the response interceptor.
- */
-const refreshClient: AxiosInstance = axios.create({
-  baseURL: env.apiBaseUrl,
-  timeout: 15_000,
-  headers: {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  },
-});
-
-async function refreshAccessToken(): Promise<string> {
-  const refreshToken = tokenStorage.getRefreshToken();
-  if (!refreshToken) {
-    throw new ApiError({
-      status: 401,
-      code: "NO_REFRESH_TOKEN",
-      message: "Your session has expired. Please sign in again.",
-    });
-  }
-
-  const response = await refreshClient.post<ApiSuccess<RefreshResponse>>(
-    "/auth/refresh",
-    { refreshToken },
-  );
-
-  const nextTokens = response.data?.data;
-  if (!nextTokens?.accessToken || !nextTokens?.refreshToken) {
-    throw new ApiError({
-      status: 401,
-      code: "INVALID_REFRESH_RESPONSE",
-      message: "Unable to renew your session. Please sign in again.",
-    });
-  }
-
-  // Persist rotated token pair immediately (backend invalidates the previous refresh token).
-  tokenStorage.setTokens({
-    accessToken: nextTokens.accessToken,
-    refreshToken: nextTokens.refreshToken,
+function createSessionExpiredError(): ApiError {
+  return new ApiError({
+    status: 401,
+    code: "SESSION_EXPIRED",
+    message: "Your session has expired. Please sign in again.",
   });
-
-  return nextTokens.accessToken;
 }
 
-/**
- * Primary Axios HTTP client used across all feature API modules.
- * Features:
- * 1. Injects Bearer JWT access token on every request.
- *    (Custom headers are restricted to backend CORS allowlist: Content-Type, Authorization, Idempotency-Key.)
- * 2. Performs single-flight refresh token rotation on 401 with queued replay.
- * 3. Normalizes every failure into a strongly typed ApiError.
- */
-export const apiClient: AxiosInstance = axios.create({
-  baseURL: env.apiBaseUrl,
-  timeout: 15_000,
-  headers: {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  },
+function toBearer(accessToken: string): string {
+  return `Bearer ${accessToken}`;
+}
+
+async function rotateTokens(rejectedAuthorization: string): Promise<string> {
+  const current = tokenStorage.reload();
+  if (!current) throw createSessionExpiredError();
+
+  // The rejected token was already replaced, by another tab or an earlier refresh.
+  if (toBearer(current.accessToken) !== rejectedAuthorization) {
+    return current.accessToken;
+  }
+
+  const response = await refreshClient.post<ApiSuccess<StoredTokens>>(
+    "/auth/refresh",
+    { refreshToken: current.refreshToken },
+  );
+  const next = response.data?.data;
+  if (!next?.accessToken || !next?.refreshToken) throw createSessionExpiredError();
+
+  tokenStorage.setTokens(next);
+  return next.accessToken;
+}
+
+/** Refresh tokens are single-use, so only one tab may rotate them at a time. */
+async function rotateTokensExclusively(
+  rejectedAuthorization: string,
+): Promise<string> {
+  const rotate = () => rotateTokens(rejectedAuthorization);
+
+  try {
+    // The Web Locks API is missing on insecure (plain http) origins.
+    return await (navigator.locks
+      ? navigator.locks.request(REFRESH_LOCK_NAME, rotate)
+      : rotate());
+  } catch (error) {
+    const apiError = normalizeApiError(error);
+    // A timeout or server error says nothing about the session, so keep it.
+    if (!apiError.isTransient) {
+      tokenStorage.clearTokens();
+      unauthorizedHandler?.();
+    }
+    throw apiError;
+  }
+}
+
+/** Concurrent 401s within this tab share a single refresh. */
+function refreshAccessToken(rejectedAuthorization: string): Promise<string> {
+  refreshInFlight ??= rotateTokensExclusively(rejectedAuthorization).finally(
+    () => {
+      refreshInFlight = null;
+    },
+  );
+  return refreshInFlight;
+}
+
+apiClient.interceptors.request.use((config) => {
+  const accessToken = tokenStorage.getAccessToken();
+  if (accessToken && !config.headers.has("Authorization")) {
+    config.headers.set("Authorization", toBearer(accessToken));
+  }
+  return config;
 });
 
-// ---------------------------------------------------------------------------
-// Request Interceptor
-// ---------------------------------------------------------------------------
-apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    const accessToken = tokenStorage.getAccessToken();
-    if (accessToken && !config.headers.has("Authorization")) {
-      config.headers.set("Authorization", `Bearer ${accessToken}`);
-    }
-
-    return config;
-  },
-  (error: unknown) => Promise.reject(normalizeApiError(error)),
-);
-
-// ---------------------------------------------------------------------------
-// Response Interceptor (Single-Flight 401 Token Refresh + Error Normalization)
-// ---------------------------------------------------------------------------
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalConfig = error.config as RetriableRequestConfig | undefined;
-    const status = error.response?.status;
+    const request = error.config as RetriableRequestConfig | undefined;
+    const canRefresh =
+      error.response?.status === 401 &&
+      request !== undefined &&
+      !request._retry &&
+      !request._skipAuthRefresh &&
+      tokenStorage.getRefreshToken() !== null;
 
-    const shouldAttemptRefresh =
-      status === 401 &&
-      Boolean(originalConfig) &&
-      !originalConfig?._retry &&
-      !originalConfig?._skipAuthRefresh &&
-      !isAuthEndpoint(originalConfig?.url) &&
-      Boolean(tokenStorage.getRefreshToken());
+    if (!canRefresh) throw normalizeApiError(error);
 
-    if (!shouldAttemptRefresh || !originalConfig) {
-      return Promise.reject(normalizeApiError(error));
-    }
-
-    originalConfig._retry = true;
-
-    // If a refresh is already in flight, queue this request until it resolves.
-    if (isRefreshing) {
-      return new Promise<string>((resolve, reject) => {
-        pendingQueue.push({ resolve, reject });
-      }).then((newAccessToken) => {
-        originalConfig.headers.set("Authorization", `Bearer ${newAccessToken}`);
-        return apiClient(originalConfig);
-      });
-    }
-
-    isRefreshing = true;
-
-    try {
-      const newAccessToken = await refreshAccessToken();
-      drainQueue(null, newAccessToken);
-      originalConfig.headers.set("Authorization", `Bearer ${newAccessToken}`);
-      return apiClient(originalConfig);
-    } catch (refreshError) {
-      const normalized = normalizeApiError(refreshError);
-      drainQueue(normalized, null);
-      tokenStorage.clearTokens();
-      unauthorizedHandler?.();
-      return Promise.reject(normalized);
-    } finally {
-      isRefreshing = false;
-    }
+    const accessToken = await refreshAccessToken(
+      String(request.headers.get("Authorization")),
+    );
+    request._retry = true;
+    request.headers.set("Authorization", toBearer(accessToken));
+    return apiClient(request);
   },
 );
-
-export { ApiError, normalizeApiError } from "./apiError";

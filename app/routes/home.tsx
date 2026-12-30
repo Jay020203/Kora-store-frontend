@@ -51,11 +51,7 @@ export default function HomePage() {
   const sortParam = catalogFunctionService.parseSortOption(
     searchParams.get("sort"),
   );
-  const pageParam = Math.max(
-    APP_CONSTANTS.DefaultFirstPage,
-    Number(searchParams.get("page") || APP_CONSTANTS.DefaultFirstPage) ||
-      APP_CONSTANTS.DefaultFirstPage,
-  );
+  const pageParam = catalogFunctionService.parsePage(searchParams.get("page"));
 
   const updateParams = useCallback(
     (patch: Record<string, string | null>) => {
@@ -92,8 +88,8 @@ export default function HomePage() {
       limit: APP_CONSTANTS.DefaultCatalogPageSize,
       q: urlQ || undefined,
       category: category || undefined,
-      minPrice: minPriceParam ? Number(minPriceParam) : undefined,
-      maxPrice: maxPriceParam ? Number(maxPriceParam) : undefined,
+      minPrice: catalogFunctionService.parsePrice(minPriceParam),
+      maxPrice: catalogFunctionService.parsePrice(maxPriceParam),
       inStock: inStockParam ? BooleanFilterEnum.TRUE : undefined,
       sort: sortParam,
     }),

@@ -13,15 +13,11 @@ import type { AddressInput, ProfilePatch } from "./account.types";
 // #region Account Query Hooks
 export function useUpdateProfile() {
   const { setUser } = useAuth();
-  const toast = useToast();
 
   return useMutation({
     mutationFn: (patch: ProfilePatch) => accountApiService.updateProfile(patch),
     onSuccess: (updatedUser) => {
       setUser(updatedUser);
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, "Could not update profile."));
     },
   });
 }
@@ -38,31 +34,23 @@ export function useAddresses() {
 
 export function useCreateAddress() {
   const qc = useQueryClient();
-  const toast = useToast();
 
   return useMutation({
     mutationFn: (input: AddressInput) => accountApiService.createAddress(input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.addresses.list() });
     },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, "Could not add address."));
-    },
   });
 }
 
 export function useUpdateAddress() {
   const qc = useQueryClient();
-  const toast = useToast();
 
   return useMutation({
     mutationFn: ({ id, input }: { id: number; input: AddressInput }) =>
       accountApiService.updateAddress(id, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.addresses.list() });
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, "Could not update address."));
     },
   });
 }

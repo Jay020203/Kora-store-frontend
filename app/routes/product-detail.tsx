@@ -1,11 +1,9 @@
 // #region Imports
 import { useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import {
   ArrowLeft,
   CheckCircle2,
-  Minus,
-  Plus,
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
@@ -13,13 +11,12 @@ import {
 } from "lucide-react";
 
 import { APP_CONSTANTS } from "~/shared/constants/app.constants";
+import { QuantityStepper } from "~/shared/components/QuantityStepper";
 import { RatingStars } from "~/shared/components/RatingStars";
 import { ErrorState, PageLoader } from "~/shared/components/StateViews";
-import { useToast } from "~/shared/components/ToastProvider";
 import { resolveAssetUrl } from "~/shared/config/env";
 import { formatINR } from "~/shared/utils/format";
-import { useAuth } from "~/features/auth";
-import { useAddToCart } from "~/features/cart";
+import { cartFunctionService, useAddToCartAction } from "~/features/cart";
 import {
   catalogFunctionService,
   useProduct,
@@ -37,16 +34,9 @@ export function meta({}: Route.MetaArgs) {
 }
 // #endregion
 
-// #region Component
-export default function ProductDetailPage() {
-  const { id } = useParams();
-  const productId = Number(id);
-  const { isAuthenticated } = useAuth();
-  const toast = useToast();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const addToCart = useAddToCart();
-
+// #region Content Component
+function ProductDetailContent({ productId }: { productId: number }) {
+  const { addToCart, isAdding } = useAddToCartAction(productId);
   const [quantity, setQuantity] = useState<number>(
     APP_CONSTANTS.MinCartItemQuantity,
   );
@@ -54,10 +44,13 @@ export default function ProductDetailPage() {
   const productQuery = useProduct(productId);
   const product = productQuery.data;
 
-  const relatedQuery = useProducts({
-    category: product?.category.slug,
-    limit: APP_CONSTANTS.RelatedProductsLimit,
-  });
+  const relatedQuery = useProducts(
+    {
+      category: product?.category.slug,
+      limit: APP_CONSTANTS.RelatedProductsLimit,
+    },
+    { enabled: product !== undefined },
+  );
 
   if (productQuery.isLoading) {
     return (
@@ -87,25 +80,10 @@ export default function ProductDetailPage() {
 
   const outOfStock = catalogFunctionService.isOutOfStock(product);
   const lowStock = catalogFunctionService.isLowStock(product);
-  const maxQty = Math.max(
-    APP_CONSTANTS.MinCartItemQuantity,
-    Math.min(APP_CONSTANTS.MaxCartItemQuantity, product.stock),
-  );
+  const maxQty = cartFunctionService.getMaxAllowedQuantity(product.stock);
   const relatedProducts = (relatedQuery.data?.data ?? [])
     .filter((item) => item.id !== product.id)
     .slice(0, APP_CONSTANTS.RelatedProductsDisplayCount);
-
-  function handleAddToCart() {
-    if (!isAuthenticated) {
-      const target = `${location.pathname}${location.search}`;
-      navigate(`/login?redirect=${encodeURIComponent(target)}`);
-      return;
-    }
-    addToCart.mutate(
-      { productId: product!.id, quantity },
-      { onSuccess: () => toast.success("Added to cart") },
-    );
-  }
 
   return (
     <div className="container">
@@ -156,39 +134,21 @@ export default function ProductDetailPage() {
           <p className="pdp-description">{product.description}</p>
 
           <div className="pdp-actions">
-            <div className="qty-stepper" aria-label="Select quantity">
-              <button
-                type="button"
-                className="qty-stepper__btn"
-                onClick={() =>
-                  setQuantity((q) =>
-                    Math.max(APP_CONSTANTS.MinCartItemQuantity, q - 1),
-                  )
-                }
-                disabled={outOfStock || quantity <= APP_CONSTANTS.MinCartItemQuantity}
-                aria-label="Decrease quantity"
-              >
-                <Minus size={15} />
-              </button>
-              <span className="qty-stepper__value">{quantity}</span>
-              <button
-                type="button"
-                className="qty-stepper__btn"
-                onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
-                disabled={outOfStock || quantity >= maxQty}
-                aria-label="Increase quantity"
-              >
-                <Plus size={15} />
-              </button>
-            </div>
+            <QuantityStepper
+              label="Select quantity"
+              value={quantity}
+              max={maxQty}
+              disabled={outOfStock}
+              onChange={setQuantity}
+            />
 
             <button
               type="button"
               className="btn btn--primary btn--lg pdp-add-btn"
-              onClick={handleAddToCart}
-              disabled={outOfStock || addToCart.isPending}
+              onClick={() => addToCart(quantity)}
+              disabled={outOfStock || isAdding}
             >
-              {addToCart.isPending ? (
+              {isAdding ? (
                 <span className="spinner" aria-hidden="true" />
               ) : (
                 <ShoppingBag size={18} aria-hidden="true" />
@@ -240,5 +200,13 @@ export default function ProductDetailPage() {
       )}
     </div>
   );
+}
+// #endregion
+
+// #region Page Component
+export default function ProductDetailPage() {
+  const { id } = useParams();
+  // The key resets the chosen quantity when moving between products.
+  return <ProductDetailContent key={id} productId={Number(id)} />;
 }
 // #endregion

@@ -5,40 +5,23 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details?: unknown;
-  readonly isNetworkError: boolean;
-  readonly isTimeout: boolean;
 
   constructor(params: {
     message: string;
     status: number;
     code: string;
     details?: unknown;
-    isNetworkError?: boolean;
-    isTimeout?: boolean;
   }) {
     super(params.message);
     this.name = "ApiError";
     this.status = params.status;
     this.code = params.code;
     this.details = params.details;
-    this.isNetworkError = Boolean(params.isNetworkError);
-    this.isTimeout = Boolean(params.isTimeout);
   }
 
-  get isUnauthorized(): boolean {
-    return this.status === 401;
-  }
-
-  get isNotFound(): boolean {
-    return this.status === 404;
-  }
-
-  get isConflict(): boolean {
-    return this.status === 409;
-  }
-
-  get isRateLimited(): boolean {
-    return this.status === 429;
+  /** The request may succeed if repeated, and may even have succeeded already. */
+  get isTransient(): boolean {
+    return this.status === 0 || this.status === 429 || this.status >= 500;
   }
 
   get isClientError(): boolean {
@@ -46,6 +29,7 @@ export class ApiError extends Error {
   }
 }
 
+/** Used only when the server sends an error code without a message. */
 const CODE_MESSAGES: Record<string, string> = {
   COUPON_EXPIRED: "This coupon code has expired.",
   COUPON_INVALID: "This coupon code is not valid.",
@@ -58,50 +42,50 @@ const CODE_MESSAGES: Record<string, string> = {
   ORDER_ALREADY_CANCELLED: "This order has already been cancelled.",
 };
 
+const STATUS_MESSAGES: Record<number, string> = {
+  401: "Your session has expired. Please sign in again.",
+  403: "You do not have permission to perform this action.",
+  404: "The requested resource could not be found.",
+  429: "Too many requests. Please wait a moment and try again.",
+};
+
+function getFallbackMessage(status: number): string {
+  if (status >= 500) return "Something went wrong on the server. Please try again.";
+  return (
+    STATUS_MESSAGES[status] ??
+    "Request failed. Please check your input and try again."
+  );
+}
+
 export function normalizeApiError(error: unknown): ApiError {
   if (error instanceof ApiError) {
     return error;
   }
 
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
-    const isTimeout = error.code === "ECONNABORTED";
-    const hasResponse = Boolean(error.response);
+    const isTimeout =
+      error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
 
-    if (!hasResponse) {
+    if (!error.response) {
       return new ApiError({
         status: 0,
         code: isTimeout ? "REQUEST_TIMEOUT" : "NETWORK_ERROR",
         message: isTimeout
           ? "The server took too long to respond. Please try again."
-          : "Unable to reach the server. Please verify the API is running at localhost:4000.",
-        isNetworkError: !isTimeout,
-        isTimeout,
+          : "Unable to reach the server. Please check your connection and try again.",
       });
     }
 
-    const status = error.response?.status ?? 500;
-    const payload = error.response?.data;
+    const status = error.response.status;
+    const payload = error.response.data;
     const code = payload?.code || `HTTP_${status}`;
-    const rawMessage = payload?.message || CODE_MESSAGES[code];
-
-    const fallbackMessage =
-      status === 429
-        ? "Too many requests. Please wait a moment and try again."
-        : status === 401
-          ? "Your session has expired. Please sign in again."
-          : status === 403
-            ? "You do not have permission to perform this action."
-            : status === 404
-              ? "The requested resource could not be found."
-              : status >= 500
-                ? "Something went wrong on the server. Please try again."
-                : "Request failed. Please check your input and try again.";
 
     return new ApiError({
       status,
       code,
       details: payload?.details,
-      message: rawMessage || fallbackMessage,
+      message:
+        payload?.message || CODE_MESSAGES[code] || getFallbackMessage(status),
     });
   }
 
@@ -124,40 +108,4 @@ export function getErrorMessage(error: unknown, fallback = "Something went wrong
   if (error instanceof ApiError) return error.message;
   if (error instanceof Error && error.message) return error.message;
   return fallback;
-}
-
-/**
- * Extracts field-level validation messages when the backend returns details arrays/objects.
- */
-export function getFieldErrors(error: unknown): Record<string, string> {
-  if (!(error instanceof ApiError) || !error.details) return {};
-
-  const result: Record<string, string> = {};
-  if (Array.isArray(error.details)) {
-    for (const item of error.details) {
-      if (item && typeof item === "object") {
-        const record = item as Record<string, unknown>;
-        const field =
-          typeof record.field === "string"
-            ? record.field
-            : typeof record.path === "string"
-              ? record.path
-              : null;
-        const msg =
-          typeof record.message === "string" ? record.message : null;
-        if (field && msg) {
-          result[field] = msg;
-        }
-      }
-    }
-  } else if (typeof error.details === "object") {
-    for (const [key, value] of Object.entries(error.details as Record<string, unknown>)) {
-      if (typeof value === "string") {
-        result[key] = value;
-      } else if (Array.isArray(value) && typeof value[0] === "string") {
-        result[key] = value[0];
-      }
-    }
-  }
-  return result;
 }

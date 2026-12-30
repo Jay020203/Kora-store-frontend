@@ -13,6 +13,7 @@ import {
 } from "~/shared/components/StateViews";
 import { formatDate } from "~/shared/utils/format";
 import {
+  accountFunctionService,
   useAddresses,
   useCreateAddress,
   useDeleteAddress,
@@ -169,8 +170,7 @@ function AccountContent() {
                   </div>
                   <strong>{addr.recipient}</strong>
                   <p className="muted-text text-xs">
-                    {addr.line1}
-                    {addr.line2 ? `, ${addr.line2}` : ""}
+                    {accountFunctionService.formatStreet(addr)}
                     <br />
                     {addr.city}, {addr.state} {addr.postalCode}
                     <br />
@@ -209,8 +209,8 @@ function AccountContent() {
       <AddressFormModal
         open={modalOpen}
         initial={editingAddress}
-        defaultRecipient={user?.name ?? ""}
-        defaultPhone={user?.phone ?? ""}
+        defaultRecipient={user?.name}
+        defaultPhone={user?.phone}
         isSaving={createAddress.isPending || updateAddress.isPending}
         onClose={closeModal}
         onSubmit={handleAddressSubmit}

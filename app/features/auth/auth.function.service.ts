@@ -1,13 +1,19 @@
 // #region Imports
-import { getErrorMessage } from "~/shared/api";
-import { APP_CONSTANTS } from "~/shared/constants/app.constants";
+import {
+  APP_CONSTANTS,
+  VALIDATION_CONSTANTS,
+} from "~/shared/constants/app.constants";
 // #endregion
 
 // #region Auth Function Service
 export const authFunctionService = {
+  /** Allows only same-site paths; "//host" and "/\\host" would leave the site. */
   getSafeRedirectPath(rawRedirect: string | null): string {
-    if (!rawRedirect || !rawRedirect.startsWith("/")) return "/";
-    return rawRedirect;
+    return rawRedirect && /^\/(?![\\/])/.test(rawRedirect) ? rawRedirect : "/";
+  },
+
+  getLoginPath(returnTo: string): string {
+    return `/login?redirect=${encodeURIComponent(returnTo)}`;
   },
 
   isDemoEmail(email: string): boolean {
@@ -19,7 +25,7 @@ export const authFunctionService = {
     tone: "danger" | "warning" | "success";
   } {
     let score = 0;
-    if (password.length >= 8) score += 1;
+    if (password.length >= VALIDATION_CONSTANTS.PasswordMinLength) score += 1;
     if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
     if (/[0-9]/.test(password)) score += 1;
     if (/[^A-Za-z0-9]/.test(password)) score += 1;
@@ -28,10 +34,6 @@ export const authFunctionService = {
     if (score === 2) return { label: "Fair", tone: "warning" };
     if (score === 3) return { label: "Good", tone: "success" };
     return { label: "Strong", tone: "success" };
-  },
-
-  getAuthErrorMessage(error: unknown, fallback: string): string {
-    return getErrorMessage(error, fallback);
   },
 };
 // #endregion

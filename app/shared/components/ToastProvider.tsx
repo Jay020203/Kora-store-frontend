@@ -8,6 +8,8 @@ import {
 } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 
+import { APP_CONSTANTS } from "~/shared/constants/app.constants";
+
 export type ToastVariant = "success" | "error" | "info";
 
 interface ToastItem {
@@ -35,11 +37,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const showToast = useCallback(
     (message: string, variant: ToastVariant = "info") => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, message, variant }]);
+      setToasts((prev) => 
+        [...prev, { id, message, variant }].slice(-APP_CONSTANTS.MaxVisibleToasts),
+      );
 
-      window.setTimeout(() => {
-        dismiss(id);
-      }, variant === "error" ? 5000 : 3200);
+      window.setTimeout(
+        () => dismiss(id),
+        variant === "error"
+          ? APP_CONSTANTS.ToastErrorDurationMs
+          : APP_CONSTANTS.ToastDurationMs,
+      );
     },
     [dismiss],
   );

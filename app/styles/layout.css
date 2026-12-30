@@ -316,3 +316,13 @@
     display: none;
   }
 }
+
+.site-footer__about {
+  max-width: 34ch;
+  font-size: var(--text-sm);
+  color: #94a3b8;
+}
+
+.mobile-drawer__footer {
+  margin-top: auto;
+}
